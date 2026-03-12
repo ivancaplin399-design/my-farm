@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Кибер-Ферма: Полная Автоматизация</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com"/>
+    <style>
+        :root { --day: #a8d5ba; --night: #2d3436; --accent: #27ae60; --gold: #d4af37; --brown: #8d6e63; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--day); color: #333; display: flex; flex-direction: column; align-items: center; padding: 20px; transition: 2s; margin: 0; }
+        body.night { background: var(--night); color: white; }
+        .game-card { background: #fff; padding: 20px; border-radius: 20px; width: 420px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); color: #333; }
+        .tabs { display: flex; gap: 5px; margin-bottom: 15px; }
+        .tab-btn { flex: 1; padding: 12px; border: none; border-radius: 10px; cursor: pointer; font-weight: bold; background: #eee; transition: 0.3s; }
+        .tab-btn.active { background: var(--accent); color: white; }
+        .view { display: none; }
+        .view.active { display: block; }
+        .header { display: flex; justify-content: space-between; margin-bottom: 15px; background: #f8f9fa; padding: 10px; border-radius: 10px; font-weight: bold; }
+        .seed-selector { display: flex; gap: 8px; margin-bottom: 15px; }
+        .seed { flex: 1; padding: 10px; border: 3px solid #ddd; border-radius: 12px; cursor: pointer; text-align: center; transition: 0.2s; }
+        .seed.active { border-color: var(--accent); background: #e8f5e9; transform: translateY(-3px); }
+        .seed span { font-size: 24px; display: block; }
+        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .plot { height: 90px; background: var(--brown); border-radius: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; position: relative; border: 3px solid #5d4037; }
+        .plot.ready { background: #fff176; border-color: #fbc02d; animation: pulse 2s infinite; }
+        .progress-mini { position: absolute; bottom: 5px; width: 70%; height: 5px; background: rgba(0,0,0,0.2); border-radius: 3px; overflow: hidden; }
+        .progress-fill { height: 100%; background: #4caf50; width: 0%; transition: 0.5s linear; }
+        .upgrade-item { background: #f9f9f9; padding: 15px; border-radius: 12px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #ddd; }
+        .upgrade-item button { background: var(--gold); color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .upgrade-item button:disabled { background: #ccc; }
+        .btn-sell { background: var(--accent); color: white; width: 100%; padding: 15px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; margin-top: 15px; font-size: 16px; }
+        #msg { text-align: center; font-size: 13px; margin-top: 15px; color: #666; }
+    </style>
+</head>
+<body id="body">
+
+<div class="game-card">
+    <div class="tabs">
+        <button class="tab-btn active" id="tab-farm" onclick="showView('farm')">🚜 Огород</button>
+        <button class="tab-btn" id="tab-upgrades" onclick="showView('upgrades')">🚀 Прокачка</button>
+    </div>
+
+    <div id="view-farm" class="view active">
+        <div class="header">
+            <div>💰 <span id="money">0</span></div>
+            <div id="time-node">☀️ ДЕНЬ</div>
+            <div>⭐ Ур: <span id="level">1</span></div>
+        </div>
+        <div class="seed-selector">
+            <div class="seed active" onclick="selectSeed('carrot')" id="s-carrot"><span>🥕</span>10$</div>
+            <div class="seed" onclick="selectSeed('corn')" id="s-corn"><span>🌽</span>30$</div>
+            <div class="seed" onclick="selectSeed('pumpkin')" id="s-pumpkin"><span>🎃</span>80$</div>
+        </div>
+        <div class="grid" id="farm-grid"></div>
+        <button class="btn-sell" onclick="sellAll()">ПРОДАТЬ ВСЁ (Склад: <span id="storage">0</span>$)</button>
+    </div>
+
+    <div id="view-upgrades" class="view">
+        <h3 style="margin-top:0">Магазин улучшений</h3>
+        <div class="upgrade-item">
+            <div><b>Цены x2 📈</b><br><small>Стоимость: 10,000$</small></div>
+            <button id="up-price" onclick="buyUpgrade('price', 10000)">Купить</button>
+        </div>
+        <div class="upgrade-item">
+            <div><b>Авто-Помощник 🤖</b><br><small>Садит и продает (20,000$)</small></div>
+            <button id="up-helper" onclick="buyUpgrade('helper', 20000)">Купить</button>
+        </div>
+        <div class="upgrade-item" style="border: 2px solid #ff7675;">
+            <div><b>ПРЕСТИЖ 👑</b><br><small>Сброс за 1,000,000$</small></div>
+            <button onclick="prestige()">RESET</button>
+        </div>
+    </div>
+    <div id="msg">Нажми для активации звуков и музыки 🎵</div>
+</div>
+
+<script>
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let musicStarted = false;
+
+// Звуковые эффекты
+function playTone(freq, startTime, dur, vol = 0.02, type = 'sine') {
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, startTime);
+    g.gain.setValueAtTime(vol, startTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+    osc.connect(g); g.connect(audioCtx.destination);
+    osc.start(startTime); osc.stop(startTime + dur);
+}
+
+function soundHarvest() { playTone(880, audioCtx.currentTime, 0.1, 0.03); }
+function soundSell() { 
+    playTone(440, audioCtx.currentTime, 0.2, 0.05, 'triangle');
+    setTimeout(() => playTone(554, audioCtx.currentTime, 0.2, 0.05, 'triangle'), 50);
+}
+
+function startZenMusic() {
+    if (musicStarted) return; musicStarted = true;
+    const sequence = [261, 329, 392, 440, 392, 329];
+    let step = 0;
+    setInterval(() => {
+        playTone(sequence[step % sequence.length], audioCtx.currentTime, 1.5, 0.015);
+        step++;
+    }, 1200);
+}
+
+// Логика
+const CROPS = {
+    carrot: { icon: '🥕', cost: 10, time: 3, xp: 10, price: 25 },
+    corn: { icon: '🌽', cost: 30, time: 10, xp: 35, price: 80 },
+    pumpkin: { icon: '🎃', cost: 80, time: 25, xp: 100, price: 250 }
+};
+
+let state = JSON.parse(localStorage.getItem('farmFinalAudioSave')) || {
+    money: 100, storageValue: 0, xp: 0, level: 1,
+    plots: Array(9).fill(null), isNight: false,
+    upPrice: false, upHelper: false
+};
+
+let selectedSeed = 'carrot';
+
+function showView(v) {
+    document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+    document.getElementById('view-' + v).classList.add('active');
+    document.getElementById('tab-' + v).classList.add('active');
+}
+
+function selectSeed(type) {
+    selectedSeed = type;
+    document.querySelectorAll('.seed').forEach(s => s.classList.remove('active'));
+    document.getElementById('s-' + type).classList.add('active');
+}
+
+function updateUI() {
+    document.getElementById('money').innerText = Math.floor(state.money);
+    document.getElementById('storage').innerText = Math.floor(state.storageValue);
+    document.getElementById('level').innerText = state.level;
+    document.getElementById('body').className = state.isNight ? 'night' : '';
+    document.getElementById('time-node').innerText = state.isNight ? '🌙 НОЧЬ (x1.5)' : '☀️ ДЕНЬ';
+
+    const pBtn = document.getElementById('up-price');
+    const hBtn = document.getElementById('up-helper');
+    pBtn.disabled = state.upPrice || state.money < 10000;
+    hBtn.disabled = state.upHelper || state.money < 20000;
+    if(state.upPrice) pBtn.innerText = "КУПЛЕНО";
+    if(state.upHelper) hBtn.innerText = "РАБОТАЕТ";
+
+    const grid = document.getElementById('farm-grid');
+    grid.innerHTML = '';
+    const maxPlots = state.level >= 10 ? 9 : state.level >= 5 ? 6 : state.level >= 2 ? 4 : 2;
+
+    state.plots.forEach((p, i) => {
+        const div = document.createElement('div');
+        div.className = 'plot';
+        if (i >= maxPlots) { div.innerText = '🔒'; div.className += ' locked'; }
+        else if (!p) {
+            div.innerText = '🟫';
+            div.onclick = () => plant(i);
+        } else {
+            div.innerHTML = `<span>${CROPS[p.type].icon}</span>`;
+            if (p.ready) {
+                div.classList.add('ready');
+                div.onclick = () => { harvest(i); soundHarvest(); };
+            } else {
+                div.innerHTML += `<div class="progress-mini"><div class="progress-fill" style="width:${p.progress}%"></div></div>`;
+            }
+        }
+        grid.appendChild(div);
+    });
+}
+
+function plant(i) {
+    const c = CROPS[selectedSeed];
+    if (state.money >= c.cost && !state.plots[i]) {
+        state.money -= c.cost;
+        state.plots[i] = { type: selectedSeed, progress: 0, ready: false };
+        save();
+    }
+}
+
+function harvest(i) {
+    const p = state.plots[i];
+    if (!p || !p.ready) return;
+    let val = CROPS[p.type].price * (state.isNight ? 1.5 : 1);
+    if (state.upPrice) val *= 2;
+    state.storageValue += val;
+    state.xp += CROPS[p.type].xp;
+    state.plots[i] = null;
+    if (state.xp >= state.level * 150) state.level++;
+    save();
+}
+
+function sellAll() {
+    if (state.storageValue > 0) {
+        state.money += state.storageValue;
+        state.storageValue = 0;
+        soundSell();
+        save();
+    }
+}
+
+function buyUpgrade(type, cost) {
+    if (state.money >= cost) {
+        state.money -= cost;
+        if(type === 'price') state.upPrice = true;
+        if(type === 'helper') state.upHelper = true;
+        save();
+    }
+}
+
+function prestige() {
+    if (state.money >= 1000000 && confirm("Сбросить всё?")) {
+        localStorage.removeItem('farmFinalAudioSave');
+        location.reload();
+    }
+}
+
+function save() { 
+    localStorage.setItem('farmFinalAudioSave', JSON.stringify(state)); 
+    updateUI(); 
+}
+
+setInterval(() => {
+    state.plots.forEach((p, i) => {
+        if (p && !p.ready) {
+            p.progress += (100 / CROPS[p.type].time) * (state.isNight ? 0.5 : 1);
+            if (p.progress >= 100) p.ready = true;
+        }
+    });
+
+    if (state.upHelper) {
+        const max = state.level >= 10 ? 9 : state.level >= 5 ? 6 : state.level >= 2 ? 4 : 2;
+        let harvestedAny = false;
+        for(let i=0; i<max; i++) {
+            if (!state.plots[i]) plant(i);
+            if (state.plots[i]?.ready) {
+                harvest(i);
+                harvestedAny = true;
+            }
+        }
+        if (harvestedAny) soundHarvest();
+        if (state.storageValue > 0) sellAll();
+    }
+    updateUI();
+}, 1000);
+
+setInterval(() => { state.isNight = !state.isNight; save(); }, 30000);
+
+document.addEventListener('mousedown', () => {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    startZenMusic();
+    document.getElementById('msg').innerText = "Музыка и эффекты активны 🌿";
+}, {once: true});
+
+updateUI();
+</script>
+</body>
+</html>
